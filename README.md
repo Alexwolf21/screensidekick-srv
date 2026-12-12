@@ -86,7 +86,7 @@ uv run ruff format .
 
 ## Project Structure
 ```text
-screensidekick/
+screensidekick-srv/
 ├── docs/
 │   ├── HLD.md                   # High-Level Design document
 │   ├── LLD.md                   # Low-Level Design document
