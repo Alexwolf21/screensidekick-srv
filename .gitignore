@@ -34,3 +34,14 @@ coverage.xml
 Thumbs.db
 desktop.ini
 
+# Java / Spring Boot (services/core)
+target/
+!.mvn/wrapper/maven-wrapper.jar
+build/
+.gradle/
+
+# Node / React (web)
+node_modules/
+dist/
+.vite/
+

@@ -13,12 +13,11 @@ ScreenSidekick is a personal AI entertainment companion for movies and televisio
 
 ## Architecture Overview
 
-ScreenSidekick follows a **Modular Monolith** architecture:
-- **Presentation Layer**: React + TypeScript frontend (Vite).
-- **API Layer**: FastAPI asynchronous REST endpoints.
-- **Business Domain**: Decoupled domain models, services, and repository abstractions.
-- **AI Agentic Layer**: LangGraph state machine coordinating Supervisor, Research, Recommendation, and Spoiler Guard agents.
-- **Persistence**: PostgreSQL (relational state) & Redis (caching and async operations).
+ScreenSidekick follows a **Polyglot Microservices** architecture in a unified **Monorepo**:
+- **Web Frontend (`web/`)**: React + TypeScript frontend (Vite).
+- **Core Service (`services/core/`)**: Java 21 + Spring Boot 3.x (Auth, Movie/TV Catalogue, Watchlist & Progress, PostgreSQL, Redis, API Gateway/BFF).
+- **AI Service (`services/ai/`)**: Python 3.12+ + FastAPI + LangGraph (Supervisor, Research, Recommendation, and Spoiler Guard agents, Redis checkpointing).
+- **Persistence**: PostgreSQL (owned by `core`) & Redis (shared/logical DBs for caching and AI state).
 
 ---
 
@@ -40,22 +39,24 @@ ScreenSidekick follows a **Modular Monolith** architecture:
      pip install uv
      ```
 
-2. **Sync dependencies and create virtual environment**:
+2. **Sync dependencies and create virtual environment (AI service)**:
    ```powershell
+   cd services/ai
    uv sync
    ```
 
 3. **Configure Environment Variables**:
    ```powershell
-   cp .env.example .env
+   cp services/ai/.env.example services/ai/.env
    ```
 
 ---
 
-## Development Commands
+## Development Commands (AI Service — `services/ai`)
 
 ### Run Development Server
 ```powershell
+cd services/ai
 uv run fastapi dev src/screensidekick/main.py
 ```
 The API documentation will be available at:
@@ -64,11 +65,13 @@ The API documentation will be available at:
 
 ### Run Unit and Integration Tests
 ```powershell
+cd services/ai
 uv run pytest -v
 ```
 
 ### Code Formatting and Linting (Ruff)
 ```powershell
+cd services/ai
 # Check code style and rules
 uv run ruff check .
 
@@ -84,28 +87,32 @@ uv run ruff format .
 ## Project Structure
 ```text
 screensidekick/
-├── src/
-│   └── screensidekick/
-│       ├── __init__.py
-│       ├── main.py              # Application entrypoint & lifespan
-│       ├── config.py            # Pydantic Settings configuration
-│       └── api/
-│           ├── __init__.py
-│           └── routes/
-│               ├── __init__.py
-│               └── health.py    # Health check endpoint (/health)
-├── tests/
-│   ├── __init__.py
-│   └── unit/
-│       ├── __init__.py
-│       └── test_health.py       # Health check tests
 ├── docs/
 │   ├── HLD.md                   # High-Level Design document
 │   ├── LLD.md                   # Low-Level Design document
 │   └── ADR/                     # Architecture Decision Records
 │       └── 0001-modular-monolith-fastapi-foundation.md
-├── pyproject.toml               # Project metadata, dependencies & tool configs
-├── .env.example                 # Template for environment variables
+├── services/
+│   ├── core/                    # Java 21 + Spring Boot core service
+│   └── ai/                      # Python 3.12+ + FastAPI + LangGraph AI service
+│       ├── src/
+│       │   └── screensidekick/
+│       │       ├── __init__.py
+│       │       ├── main.py      # Application entrypoint & lifespan
+│       │       ├── config.py    # Pydantic Settings configuration
+│       │       └── api/
+│       │           ├── __init__.py
+│       │           └── routes/
+│       │               ├── __init__.py
+│       │               └── health.py
+│       ├── tests/
+│       │   ├── __init__.py
+│       │   └── unit/
+│       │       ├── __init__.py
+│       │       └── test_health.py
+│       ├── pyproject.toml       # AI service metadata & tool configs
+│       └── .env.example         # AI service env template
+├── web/                         # React + TypeScript frontend (Vite)
 ├── .gitignore                   # Git ignore patterns
 └── README.md
 ```
