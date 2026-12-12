@@ -17,7 +17,323 @@ ScreenSidekick follows a **Polyglot Microservices** architecture in a unified **
 - **Web Frontend (`web/`)**: React + TypeScript frontend (Vite).
 - **Core Service (`services/core/`)**: Java 21 + Spring Boot 3.x (Auth, Movie/TV Catalogue, Watchlist & Progress, PostgreSQL, Redis, API Gateway/BFF).
 - **AI Service (`services/ai/`)**: Python 3.12+ + FastAPI + LangGraph (Supervisor, Research, Recommendation, and Spoiler Guard agents, Redis checkpointing).
-- **Persistence**: PostgreSQL (owned by `core`) & Redis (shared/logical DBs for caching and AI state).
+- **Persistence**: PostgreSQL (owned by `core`) & Redis (TMDB cache and LangGraph state).
+
+### System Architecture (HLD)
+
+```mermaid
+flowchart LR
+    User(["User"]) --> Web["React Web App (web/)"]
+    Web -->|REST / JWT| Core
+
+    subgraph Core ["Core Service — Spring Boot (services/core)"]
+        direction TB
+        Auth["Auth & Profiles"]
+        Catalog["Catalogue"]
+        Watchlist["Watchlist & Progress"]
+        ChatBFF["Chat BFF"]
+    end
+
+    subgraph AI ["AI Service — FastAPI + LangGraph (services/ai)"]
+        direction TB
+        Supervisor["Supervisor Agent"]
+        Workers["Research & Reco Agents"]
+        Guard["Spoiler Guard"]
+        Supervisor --> Workers --> Guard
+    end
+
+    ChatBFF -->|Internal HTTP| AI
+    Core --> Postgres[("PostgreSQL 16")]
+    Core --> Redis[("Redis")]
+    AI --> Redis
+    Catalog --> TMDB(["TMDB API"])
+    AI --> LLM(["Cloud LLM"])
+```
+
+### Database Schema (ERD)
+
+```mermaid
+erDiagram
+    users {
+        uuid id PK
+        varchar email UK
+        varchar username UK
+        varchar password_hash
+        jsonb preferences
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    media_items {
+        uuid id PK
+        int tmdb_id "UK with media_type"
+        varchar media_type "MOVIE or TV"
+        varchar title
+        text overview
+        date release_date
+        jsonb genres
+        varchar poster_path
+        decimal tmdb_rating
+        int total_seasons "null for MOVIE"
+        timestamptz last_synced_at
+    }
+
+    tv_seasons {
+        uuid id PK
+        uuid media_item_id FK
+        int season_number "UK with media_item_id"
+        int episode_count
+    }
+
+    episodes {
+        uuid id PK
+        uuid season_id FK
+        int episode_number "UK with season_id"
+        varchar title
+        text overview
+        date air_date
+    }
+
+    watchlist_entries {
+        uuid id PK
+        uuid user_id FK
+        uuid media_item_id FK "UK with user_id"
+        varchar status "PLANNED, WATCHING, COMPLETED, DROPPED"
+        int current_season
+        int current_episode
+        decimal user_rating
+        text notes
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    conversation_sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar title
+        timestamptz created_at
+        timestamptz last_message_at
+    }
+
+    users ||--o{ watchlist_entries : "owns"
+    media_items ||--o{ watchlist_entries : "tracked in"
+    media_items ||--o{ tv_seasons : "has"
+    tv_seasons ||--o{ episodes : "contains"
+    users ||--o{ conversation_sessions : "starts"
+```
+
+### Class Diagrams
+
+#### Catalogue, Watchlist & Persistence Layer
+```mermaid
+classDiagram
+    class MediaType {
+        <<enumeration>>
+        MOVIE
+        TV
+    }
+
+    class WatchStatus {
+        <<enumeration>>
+        PLANNED
+        WATCHING
+        COMPLETED
+        DROPPED
+    }
+
+    class MediaItem {
+        +UUID id
+        +int tmdb_id
+        +MediaType media_type
+        +str title
+        +str overview
+        +date release_date
+        +list~str~ genres
+        +float rating
+        +str poster_path
+    }
+
+    class TVSeason {
+        +int season_number
+        +int episode_count
+        +list~Episode~ episodes
+    }
+
+    class Episode {
+        +int season_number
+        +int episode_number
+        +str title
+        +str overview
+        +date air_date
+    }
+
+    class User {
+        +UUID id
+        +str email
+        +str username
+        +dict preferences
+        +datetime created_at
+    }
+
+    class WatchlistEntry {
+        +UUID id
+        +UUID user_id
+        +UUID media_id
+        +WatchStatus status
+        +int current_season
+        +int current_episode
+        +float user_rating
+        +datetime updated_at
+        +advance_progress(season: int, episode: int) void
+        +mark_completed() void
+    }
+
+    class MetadataProvider {
+        <<interface>>
+        +search(query: str, media_type: MediaType) list~MediaItem~
+        +get_details(tmdb_id: int, media_type: MediaType) MediaItem
+        +get_season(tmdb_id: int, season_number: int) TVSeason
+    }
+
+    class TMDBAdapter {
+        -AsyncClient http_client
+        -str api_key
+        +search(query: str, media_type: MediaType) list~MediaItem~
+        +get_details(tmdb_id: int, media_type: MediaType) MediaItem
+        +get_season(tmdb_id: int, season_number: int) TVSeason
+    }
+
+    class CacheBackend {
+        <<interface>>
+        +get(key: str) Any
+        +set(key: str, value: Any, ttl_seconds: int) void
+        +delete(key: str) void
+    }
+
+    class RedisCache {
+        -Redis client
+        +get(key: str) Any
+        +set(key: str, value: Any, ttl_seconds: int) void
+        +delete(key: str) void
+    }
+
+    class WatchlistRepository {
+        <<interface>>
+        +get_by_user(user_id: UUID) list~WatchlistEntry~
+        +get_entry(user_id: UUID, media_id: UUID) WatchlistEntry
+        +upsert(entry: WatchlistEntry) WatchlistEntry
+        +delete(entry_id: UUID) void
+    }
+
+    class SQLAlchemyWatchlistRepo {
+        -AsyncSession session
+        +get_by_user(user_id: UUID) list~WatchlistEntry~
+        +get_entry(user_id: UUID, media_id: UUID) WatchlistEntry
+        +upsert(entry: WatchlistEntry) WatchlistEntry
+        +delete(entry_id: UUID) void
+    }
+
+    class CatalogService {
+        -MetadataProvider provider
+        -CacheBackend cache
+        +search_titles(query: str) list~MediaItem~
+        +get_title_details(tmdb_id: int, media_type: MediaType) MediaItem
+    }
+
+    class WatchlistService {
+        -WatchlistRepository repo
+        -CatalogService catalog
+        +add_to_watchlist(user_id: UUID, tmdb_id: int, status: WatchStatus) WatchlistEntry
+        +update_progress(user_id: UUID, media_id: UUID, season: int, episode: int) WatchlistEntry
+        +get_spoiler_boundaries(user_id: UUID) list~SpoilerBoundary~
+    }
+
+    MediaItem "1" *-- "0..*" TVSeason : has
+    TVSeason "1" *-- "1..*" Episode : contains
+    User "1" --> "0..*" WatchlistEntry : owns
+    WatchlistEntry --> MediaItem : references
+    TMDBAdapter ..|> MetadataProvider : implements
+    RedisCache ..|> CacheBackend : implements
+    SQLAlchemyWatchlistRepo ..|> WatchlistRepository : implements
+    CatalogService --> MetadataProvider : uses
+    CatalogService --> CacheBackend : caches via
+    WatchlistService --> WatchlistRepository : persists via
+    WatchlistService --> CatalogService : resolves metadata
+```
+
+#### Agentic AI & Spoiler Guard Subsystem
+```mermaid
+classDiagram
+    class SpoilerBoundary {
+        +UUID media_id
+        +str title
+        +WatchStatus status
+        +int max_season
+        +int max_episode
+        +allows_episode(season: int, episode: int) bool
+    }
+
+    class AgentState {
+        +UUID user_id
+        +UUID conversation_id
+        +str query
+        +str intent
+        +list~SpoilerBoundary~ spoiler_boundaries
+        +list~MediaItem~ candidate_titles
+        +str draft_response
+        +bool spoiler_safe
+        +int revision_count
+    }
+
+    class AgentOrchestrator {
+        -CompiledStateGraph graph
+        -WatchlistService watchlist_service
+        -CacheBackend memory_store
+        +run(user_id: UUID, query: str, conversation_id: UUID) ChatResponse
+    }
+
+    class SupervisorAgent {
+        -BaseChatModel llm
+        +classify_intent(state: AgentState) str
+        +route(state: AgentState) str
+    }
+
+    class ResearchAgent {
+        -BaseChatModel llm
+        -CatalogService catalog_service
+        +fetch_context(state: AgentState) AgentState
+    }
+
+    class RecommendationAgent {
+        -BaseChatModel llm
+        -CatalogService catalog_service
+        +generate_recommendations(state: AgentState) AgentState
+    }
+
+    class SpoilerGuard {
+        -BaseChatModel llm
+        +check_deterministic(response: str, boundaries: list~SpoilerBoundary~) bool
+        +check_semantic(response: str, boundaries: list~SpoilerBoundary~) bool
+        +validate_and_sanitize(state: AgentState) AgentState
+    }
+
+    class ChatResponse {
+        +str answer
+        +list~MediaItem~ referenced_titles
+        +bool spoiler_filtered
+    }
+
+    AgentOrchestrator --> AgentState : manages
+    AgentOrchestrator --> SupervisorAgent : routes via
+    AgentOrchestrator --> WatchlistService : loads boundaries
+    SupervisorAgent --> ResearchAgent : delegates research
+    SupervisorAgent --> RecommendationAgent : delegates recs
+    SupervisorAgent --> SpoilerGuard : enforces safety
+    ResearchAgent --> CatalogService : queries
+    RecommendationAgent --> CatalogService : queries
+    SpoilerGuard --> SpoilerBoundary : enforces
+    AgentOrchestrator ..> ChatResponse : returns
+```
 
 ---
 

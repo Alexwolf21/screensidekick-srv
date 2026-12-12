@@ -16,26 +16,32 @@ ScreenSidekick is designed as a **Modular Monolith**. Rather than introducing di
 - **Future Extraction**: When scaling requirements dictate (e.g., isolating heavy LLM agent workflows or real-time progress syncing), individual modules can be extracted into microservices with minimal refactoring.
 
 ```mermaid
-flowchart TD
-    User["User Client (Browser)"] -->|HTTPS / REST| Frontend["React + TypeScript Frontend"]
-    Frontend -->|REST APIs / WebSockets| APIGateway["FastAPI API Layer"]
+flowchart LR
+    User(["User"]) --> Web["React Web App (web/)"]
+    Web -->|REST / JWT| Core
 
-    subgraph Backend_Modular_Monolith ["FastAPI Modular Monolith"]
-        APIGateway --> CatalogModule["Catalogue Module"]
-        APIGateway --> WatchlistModule["Watchlist & Progress Module"]
-        APIGateway --> AIModule["Agentic AI Orchestrator"]
-
-        AIModule --> LangGraphEngine["LangGraph State Engine"]
-        LangGraphEngine --> SupervisorAgent["Supervisor Agent"]
-        SupervisorAgent --> ResearchAgent["Research Agent"]
-        SupervisorAgent --> RecoAgent["Recommendation Agent"]
-        SupervisorAgent --> SpoilerGuard["Spoiler Guard (Deterministic + LLM)"]
+    subgraph Core ["Core Service — Spring Boot (services/core)"]
+        direction TB
+        Auth["Auth & Profiles"]
+        Catalog["Catalogue"]
+        Watchlist["Watchlist & Progress"]
+        ChatBFF["Chat BFF"]
     end
 
-    CatalogModule --> TMDB["TMDB / External Metadata API"]
-    AIModule --> CloudLLM["Cloud LLM API (OpenAI)"]
-    WatchlistModule --> Postgres[("PostgreSQL")]
-    AIModule --> Redis[("Redis (Cache & State)")]
+    subgraph AI ["AI Service — FastAPI + LangGraph (services/ai)"]
+        direction TB
+        Supervisor["Supervisor Agent"]
+        Workers["Research & Reco Agents"]
+        Guard["Spoiler Guard"]
+        Supervisor --> Workers --> Guard
+    end
+
+    ChatBFF -->|Internal HTTP| AI
+    Core --> Postgres[("PostgreSQL 16")]
+    Core --> Redis[("Redis")]
+    AI --> Redis
+    Catalog --> TMDB(["TMDB API"])
+    AI --> LLM(["Cloud LLM"])
 ```
 
 ---
