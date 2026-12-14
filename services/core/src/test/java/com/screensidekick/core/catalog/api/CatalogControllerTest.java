@@ -1,5 +1,7 @@
 package com.screensidekick.core.catalog.api;
 
+import com.screensidekick.core.auth.security.JwtAuthenticationFilter;
+import com.screensidekick.core.auth.service.JwtService;
 import com.screensidekick.core.catalog.dto.MediaDetailDto;
 import com.screensidekick.core.catalog.dto.MediaSummaryDto;
 import com.screensidekick.core.catalog.model.MediaType;
@@ -23,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(CatalogController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class CatalogControllerTest {
 
     @Autowired
@@ -31,6 +33,9 @@ class CatalogControllerTest {
 
     @MockitoBean
     private CatalogService catalogService;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @Test
     void searchReturns200WithMatchingTitles() throws Exception {
