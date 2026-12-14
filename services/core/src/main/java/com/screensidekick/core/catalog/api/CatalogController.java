@@ -22,7 +22,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/catalog")
 @Validated
-@Tag(name = "Catalogue", description = "Movie and TV show discovery powered by TMDB with Redis caching")
+@Tag(name = "Catalogue", description = "Movie and TV show discovery with Redis caching")
 public class CatalogController {
 
     private final CatalogService catalogService;
@@ -42,21 +42,21 @@ public class CatalogController {
         return catalogService.searchTitles(query, type);
     }
 
-    @GetMapping("/{mediaType}/{tmdbId}")
-    @Operation(summary = "Get title details", description = "Fetch detailed metadata for a movie or TV show by TMDB ID.")
+    @GetMapping("/{mediaType}/{externalId}")
+    @Operation(summary = "Get title details", description = "Fetch detailed metadata for a movie or TV show by its catalogue ID.")
     public MediaDetailDto getDetails(
             @PathVariable MediaType mediaType,
-            @PathVariable @Min(1) int tmdbId
+            @PathVariable @Min(1) int externalId
     ) {
-        return catalogService.getTitleDetails(tmdbId, mediaType);
+        return catalogService.getTitleDetails(externalId, mediaType);
     }
 
-    @GetMapping("/tv/{tmdbId}/seasons/{seasonNumber}")
+    @GetMapping("/tv/{externalId}/seasons/{seasonNumber}")
     @Operation(summary = "Get TV season episodes", description = "Fetch episode list for a specific TV show season.")
     public TVSeasonDto getSeason(
-            @PathVariable @Min(1) int tmdbId,
+            @PathVariable @Min(1) int externalId,
             @PathVariable @Min(0) int seasonNumber
     ) {
-        return catalogService.getSeasonDetails(tmdbId, seasonNumber);
+        return catalogService.getSeasonDetails(externalId, seasonNumber);
     }
 }

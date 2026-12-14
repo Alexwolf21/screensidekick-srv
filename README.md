@@ -3,7 +3,7 @@
 ScreenSidekick is a personal AI entertainment companion for movies and television shows. It helps users discover content, track watch progress, maintain a watchlist, and interact with specialized AI agents with deterministic spoiler protection.
 
 ## Core Features
-- **Movie & TV Catalogue**: Search and explore rich metadata from TMDB.
+- **Movie & TV Catalogue**: Search and explore rich metadata via a pluggable Metadata Provider.
 - **Watchlist & Progress Tracking**: Categorize titles (Planned, Watching, Completed) and track season/episode progress.
 - **Spoiler Guard**: Enforce deterministic spoiler boundaries based on user viewing progress before delivering responses.
 - **Multi-Agent Orchestrator**: LangGraph-coordinated supervisor, research, and recommendation agents.
@@ -17,7 +17,7 @@ ScreenSidekick follows a **Polyglot Microservices** architecture in a unified **
 - **Web Frontend (`web/`)**: React + TypeScript frontend (Vite).
 - **Core Service (`services/core/`)**: Java 21 + Spring Boot 3.x (Auth, Movie/TV Catalogue, Watchlist & Progress, PostgreSQL, Redis, API Gateway/BFF).
 - **AI Service (`services/ai/`)**: Python 3.12+ + FastAPI + LangGraph (Supervisor, Research, Recommendation, and Spoiler Guard agents, Redis checkpointing).
-- **Persistence**: PostgreSQL (owned by `core`) & Redis (TMDB cache and LangGraph state).
+- **Persistence**: PostgreSQL (owned by `core`) & Redis (Catalogue cache and LangGraph state).
 
 ### System Architecture (HLD)
 
@@ -46,7 +46,7 @@ flowchart LR
     Core --> Postgres[("PostgreSQL 16")]
     Core --> Redis[("Redis")]
     AI --> Redis
-    Catalog --> TMDB(["TMDB API"])
+    Catalog --> Provider(["Metadata Provider"])
     AI --> LLM(["Cloud LLM"])
 ```
 
@@ -66,14 +66,14 @@ erDiagram
 
     media_items {
         uuid id PK
-        int tmdb_id "UK with media_type"
+        int external_id "UK with media_type"
         varchar media_type "MOVIE or TV"
         varchar title
         text overview
         date release_date
         jsonb genres
         varchar poster_path
-        decimal tmdb_rating
+        decimal rating
         int total_seasons "null for MOVIE"
         timestamptz last_synced_at
     }
@@ -143,7 +143,7 @@ classDiagram
 
     class MediaItem {
         +UUID id
-        +int tmdb_id
+        +int external_id
         +MediaType media_type
         +str title
         +str overview
@@ -191,16 +191,14 @@ classDiagram
     class MetadataProvider {
         <<interface>>
         +search(query: str, media_type: MediaType) list~MediaItem~
-        +get_details(tmdb_id: int, media_type: MediaType) MediaItem
-        +get_season(tmdb_id: int, season_number: int) TVSeason
+        +get_details(external_id: int, media_type: MediaType) MediaItem
+        +get_season(external_id: int, season_number: int) TVSeason
     }
 
-    class TMDBAdapter {
-        -AsyncClient http_client
-        -str api_key
+    class MockMetadataProvider {
         +search(query: str, media_type: MediaType) list~MediaItem~
-        +get_details(tmdb_id: int, media_type: MediaType) MediaItem
-        +get_season(tmdb_id: int, season_number: int) TVSeason
+        +get_details(external_id: int, media_type: MediaType) MediaItem
+        +get_season(external_id: int, season_number: int) TVSeason
     }
 
     class CacheBackend {
@@ -237,13 +235,13 @@ classDiagram
         -MetadataProvider provider
         -CacheBackend cache
         +search_titles(query: str) list~MediaItem~
-        +get_title_details(tmdb_id: int, media_type: MediaType) MediaItem
+        +get_title_details(external_id: int, media_type: MediaType) MediaItem
     }
 
     class WatchlistService {
         -WatchlistRepository repo
         -CatalogService catalog
-        +add_to_watchlist(user_id: UUID, tmdb_id: int, status: WatchStatus) WatchlistEntry
+        +add_to_watchlist(user_id: UUID, external_id: int, status: WatchStatus) WatchlistEntry
         +update_progress(user_id: UUID, media_id: UUID, season: int, episode: int) WatchlistEntry
         +get_spoiler_boundaries(user_id: UUID) list~SpoilerBoundary~
     }
@@ -252,7 +250,7 @@ classDiagram
     TVSeason "1" *-- "1..*" Episode : contains
     User "1" --> "0..*" WatchlistEntry : owns
     WatchlistEntry --> MediaItem : references
-    TMDBAdapter ..|> MetadataProvider : implements
+    MockMetadataProvider ..|> MetadataProvider : implements
     RedisCache ..|> CacheBackend : implements
     SQLAlchemyWatchlistRepo ..|> WatchlistRepository : implements
     CatalogService --> MetadataProvider : uses
@@ -437,7 +435,7 @@ screensidekick-srv/
 
 ## Roadmap & Milestones
 - [x] **Milestone 1**: Backend Foundation (FastAPI, uv, Ruff, Pytest, Health Check, HLD)
-- [ ] **Milestone 2**: Movie Catalogue (TMDB Adapter, Domain Models, Search APIs)
+- [ ] **Milestone 2**: Movie Catalogue (Metadata Provider Adapter, Domain Models, Search APIs)
 - [ ] **Milestone 3**: Watchlist & Progress Management (PostgreSQL, SQLAlchemy, Alembic)
 - [ ] **Milestone 4**: First AI Integration (Cloud LLM, Structured Outputs, Tool Calling)
 - [ ] **Milestone 5**: Agentic Workflow (LangGraph Supervisor, Research, Spoiler Guard)

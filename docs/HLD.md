@@ -40,7 +40,7 @@ flowchart LR
     Core --> Postgres[("PostgreSQL 16")]
     Core --> Redis[("Redis")]
     AI --> Redis
-    Catalog --> TMDB(["TMDB API"])
+    Catalog --> Provider(["Metadata Provider"])
     AI --> LLM(["Cloud LLM"])
 ```
 
@@ -54,8 +54,8 @@ flowchart LR
 - Handles authentication, request tracing, and exception translation to HTTP status codes.
 
 ### 3.2 Catalogue Subsystem
-- Integrates with TMDB and other metadata providers through an **Adapter Pattern**.
-- Caches frequently accessed titles in Redis to minimize third-party API rate limits.
+- Integrates with external or mock metadata providers through an **Adapter Pattern** (`MetadataProvider`).
+- Caches frequently accessed titles in Redis for low-latency lookups.
 - Exposes search, filtering, and detail retrieval capabilities.
 
 ### 3.3 Watchlist and Progress Subsystem

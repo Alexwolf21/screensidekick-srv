@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record MediaSummaryDto(
-        Integer tmdbId,
+        Integer externalId,
         MediaType mediaType,
         String title,
         String overview,

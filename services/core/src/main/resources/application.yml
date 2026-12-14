@@ -48,23 +48,3 @@ springdoc:
 screensidekick:
   ai-service:
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
-  tmdb:
-    base-url: https://api.themoviedb.org/3
-    api-key: ${TMDB_API_KEY:}
-
-resilience4j:
-  circuitbreaker:
-    instances:
-      tmdb:
-        sliding-window-size: 10
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 15s
-        ignore-exceptions:
-          - com.screensidekick.core.common.exception.ResourceNotFoundException
-  retry:
-    instances:
-      tmdb:
-        max-attempts: 3
-        wait-duration: 300ms
-        ignore-exceptions:
-          - com.screensidekick.core.common.exception.ResourceNotFoundException

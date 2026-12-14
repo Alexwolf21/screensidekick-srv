@@ -22,15 +22,15 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "media_items",
-        uniqueConstraints = @UniqueConstraint(name = "uq_media_items_tmdb_type", columnNames = {"tmdb_id", "media_type"})
+        uniqueConstraints = @UniqueConstraint(name = "uq_media_items_external_type", columnNames = {"external_id", "media_type"})
 )
 public class MediaItem {
 
     @Id
     private UUID id;
 
-    @Column(name = "tmdb_id", nullable = false)
-    private Integer tmdbId;
+    @Column(name = "external_id", nullable = false)
+    private Integer externalId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "media_type", nullable = false, length = 16)
@@ -52,8 +52,8 @@ public class MediaItem {
     @Column(name = "poster_path", length = 500)
     private String posterPath;
 
-    @Column(name = "tmdb_rating", precision = 4, scale = 2)
-    private BigDecimal tmdbRating;
+    @Column(name = "rating", precision = 4, scale = 2)
+    private BigDecimal rating;
 
     @Column(name = "total_seasons")
     private Integer totalSeasons;
@@ -67,9 +67,9 @@ public class MediaItem {
     protected MediaItem() {
     }
 
-    public MediaItem(UUID id, Integer tmdbId, MediaType mediaType, String title) {
+    public MediaItem(UUID id, Integer externalId, MediaType mediaType, String title) {
         this.id = id;
-        this.tmdbId = tmdbId;
+        this.externalId = externalId;
         this.mediaType = mediaType;
         this.title = title;
         this.lastSyncedAt = Instant.now();
@@ -78,8 +78,8 @@ public class MediaItem {
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
-    public Integer getTmdbId() { return tmdbId; }
-    public void setTmdbId(Integer tmdbId) { this.tmdbId = tmdbId; }
+    public Integer getExternalId() { return externalId; }
+    public void setExternalId(Integer externalId) { this.externalId = externalId; }
 
     public MediaType getMediaType() { return mediaType; }
     public void setMediaType(MediaType mediaType) { this.mediaType = mediaType; }
@@ -99,8 +99,8 @@ public class MediaItem {
     public String getPosterPath() { return posterPath; }
     public void setPosterPath(String posterPath) { this.posterPath = posterPath; }
 
-    public BigDecimal getTmdbRating() { return tmdbRating; }
-    public void setTmdbRating(BigDecimal tmdbRating) { this.tmdbRating = tmdbRating; }
+    public BigDecimal getRating() { return rating; }
+    public void setRating(BigDecimal rating) { this.rating = rating; }
 
     public Integer getTotalSeasons() { return totalSeasons; }
     public void setTotalSeasons(Integer totalSeasons) { this.totalSeasons = totalSeasons; }

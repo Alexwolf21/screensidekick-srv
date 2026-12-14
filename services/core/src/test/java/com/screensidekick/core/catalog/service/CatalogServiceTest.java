@@ -50,7 +50,7 @@ class CatalogServiceTest {
     @Test
     void getOrSyncMediaItemReturnsExistingWithoutCallingProvider() {
         var existing = new MediaItem(UUID.randomUUID(), 1396, MediaType.TV, "Breaking Bad");
-        when(mediaItemRepository.findByTmdbIdAndMediaType(1396, MediaType.TV)).thenReturn(Optional.of(existing));
+        when(mediaItemRepository.findByExternalIdAndMediaType(1396, MediaType.TV)).thenReturn(Optional.of(existing));
 
         MediaItem result = catalogService.getOrSyncMediaItem(1396, MediaType.TV);
 
@@ -65,13 +65,13 @@ class CatalogServiceTest {
                 LocalDate.of(2008, 1, 20), List.of("Drama", "Crime"),
                 "/bb.jpg", new BigDecimal("8.90"), 5
         );
-        when(mediaItemRepository.findByTmdbIdAndMediaType(1396, MediaType.TV)).thenReturn(Optional.empty());
+        when(mediaItemRepository.findByExternalIdAndMediaType(1396, MediaType.TV)).thenReturn(Optional.empty());
         when(metadataProvider.getDetails(1396, MediaType.TV)).thenReturn(details);
         when(mediaItemRepository.save(any(MediaItem.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MediaItem result = catalogService.getOrSyncMediaItem(1396, MediaType.TV);
 
-        assertThat(result.getTmdbId()).isEqualTo(1396);
+        assertThat(result.getExternalId()).isEqualTo(1396);
         assertThat(result.getTitle()).isEqualTo("Breaking Bad");
         assertThat(result.getTotalSeasons()).isEqualTo(5);
         assertThat(result.getGenres()).containsExactly("Drama", "Crime");

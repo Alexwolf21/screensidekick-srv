@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record MediaDetailDto(
-        Integer tmdbId,
+        Integer externalId,
         MediaType mediaType,
         String title,
         String overview,

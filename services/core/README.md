@@ -4,7 +4,7 @@
 
 ## Responsibilities
 - User Authentication & Profiles (Spring Security / JWT)
-- Movie & TV Catalogue (TMDB Adapter + Redis caching)
+- Movie & TV Catalogue (Metadata Provider Adapter + Redis caching)
 - Watchlist & Episode Progress Management (PostgreSQL + Flyway)
 - Chat BFF / Gateway calling `services/ai` with Resilience4j circuit breaking
 

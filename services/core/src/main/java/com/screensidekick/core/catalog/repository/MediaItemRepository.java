@@ -9,5 +9,5 @@ import java.util.UUID;
 
 public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
 
-    Optional<MediaItem> findByTmdbIdAndMediaType(Integer tmdbId, MediaType mediaType);
+    Optional<MediaItem> findByExternalIdAndMediaType(Integer externalId, MediaType mediaType);
 }

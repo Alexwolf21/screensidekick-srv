@@ -36,31 +36,31 @@ public class CatalogService {
 
     @Cacheable(
             cacheNames = "catalog:details",
-            key = "#mediaType.name() + ':' + #tmdbId"
+            key = "#mediaType.name() + ':' + #externalId"
     )
-    public MediaDetailDto getTitleDetails(int tmdbId, MediaType mediaType) {
-        return metadataProvider.getDetails(tmdbId, mediaType);
+    public MediaDetailDto getTitleDetails(int externalId, MediaType mediaType) {
+        return metadataProvider.getDetails(externalId, mediaType);
     }
 
     @Cacheable(
             cacheNames = "catalog:season",
-            key = "#tmdbId + ':S' + #seasonNumber"
+            key = "#externalId + ':S' + #seasonNumber"
     )
-    public TVSeasonDto getSeasonDetails(int tmdbId, int seasonNumber) {
-        return metadataProvider.getSeason(tmdbId, seasonNumber);
+    public TVSeasonDto getSeasonDetails(int externalId, int seasonNumber) {
+        return metadataProvider.getSeason(externalId, seasonNumber);
     }
 
     @Transactional
-    public MediaItem getOrSyncMediaItem(int tmdbId, MediaType mediaType) {
-        return mediaItemRepository.findByTmdbIdAndMediaType(tmdbId, mediaType)
+    public MediaItem getOrSyncMediaItem(int externalId, MediaType mediaType) {
+        return mediaItemRepository.findByExternalIdAndMediaType(externalId, mediaType)
                 .orElseGet(() -> {
-                    MediaDetailDto details = getTitleDetails(tmdbId, mediaType);
-                    MediaItem item = new MediaItem(UUID.randomUUID(), details.tmdbId(), details.mediaType(), details.title());
+                    MediaDetailDto details = getTitleDetails(externalId, mediaType);
+                    MediaItem item = new MediaItem(UUID.randomUUID(), details.externalId(), details.mediaType(), details.title());
                     item.setOverview(details.overview());
                     item.setReleaseDate(details.releaseDate());
                     item.setGenres(details.genres());
                     item.setPosterPath(details.posterPath());
-                    item.setTmdbRating(details.rating());
+                    item.setRating(details.rating());
                     item.setTotalSeasons(details.totalSeasons());
                     item.setLastSyncedAt(Instant.now());
                     return mediaItemRepository.save(item);

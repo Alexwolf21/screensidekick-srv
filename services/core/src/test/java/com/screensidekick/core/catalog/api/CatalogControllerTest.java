@@ -41,7 +41,7 @@ class CatalogControllerTest {
                         .param("query", "Breaking Bad")
                         .param("type", "TV"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].tmdbId").value(1396))
+                .andExpect(jsonPath("$[0].externalId").value(1396))
                 .andExpect(jsonPath("$[0].title").value("Breaking Bad"))
                 .andExpect(jsonPath("$[0].mediaType").value("TV"));
     }
@@ -55,11 +55,11 @@ class CatalogControllerTest {
     @Test
     void getDetailsNotFoundReturns404() throws Exception {
         when(catalogService.getTitleDetails(999999, MediaType.MOVIE))
-                .thenThrow(new ResourceNotFoundException("MOVIE with TMDB id 999999 not found"));
+                .thenThrow(new ResourceNotFoundException("MOVIE with id 999999 not found"));
 
         mockMvc.perform(get("/api/v1/catalog/MOVIE/999999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("MOVIE with TMDB id 999999 not found"));
+                .andExpect(jsonPath("$.detail").value("MOVIE with id 999999 not found"));
     }
 
     @Test

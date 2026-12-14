@@ -11,7 +11,7 @@ public interface MetadataProvider {
 
     List<MediaSummaryDto> search(String query, MediaType mediaType);
 
-    MediaDetailDto getDetails(int tmdbId, MediaType mediaType);
+    MediaDetailDto getDetails(int externalId, MediaType mediaType);
 
-    TVSeasonDto getSeason(int tmdbId, int seasonNumber);
+    TVSeasonDto getSeason(int externalId, int seasonNumber);
 }
