@@ -54,7 +54,7 @@ public class TMDBAdapter implements MetadataProvider {
                         .path(path)
                         .queryParam("api_key", properties.apiKey())
                         .queryParam("query", query)
-                        .queryParam("include_adult", false)
+                        .queryParam("include_adult", false) //Default no 18+
                         .build())
                 .retrieve()
                 .onStatus(HttpStatusCode::isError, (req, res) -> {
