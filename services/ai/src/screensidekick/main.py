@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from screensidekick.api.routes import health
+from screensidekick.api.routes import agent, health
 from screensidekick.config import Settings, get_settings
 
 
@@ -53,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Also register routes under API prefix (e.g., /api/v1) for versioning
     application.include_router(health.router, prefix=settings.api_v1_prefix)
+    application.include_router(agent.router, prefix=settings.api_v1_prefix)
 
     return application
 

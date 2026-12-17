@@ -51,3 +51,16 @@ screensidekick:
   jwt:
     secret: ${JWT_SECRET:dev-only-screensidekick-jwt-secret-change-in-prod-32bytes}
     expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiService:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+  retry:
+    instances:
+      aiService:
+        max-attempts: 2
+        wait-duration: 300ms

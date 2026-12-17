@@ -7,13 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Central configuration for ScreenSidekick.
-
-    Values are loaded with the following precedence:
-    1. Environment variables
-    2. .env file
-    3. Default values defined here
-    """
+    """Central configuration for ScreenSidekick AI Service."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -30,13 +24,13 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
 
+    core_service_url: str = "http://localhost:8080"
+    redis_url: str = "redis://localhost:6379/0"
+    gemini_api_key: str = ""
+    llm_model: str = "gemini-2.5-flash"
+
 
 @lru_cache
 def get_settings() -> Settings:
-    """Retrieve cached application settings instance.
-
-    Uses lru_cache to ensure settings are parsed once per process lifecycle,
-    preventing repeated disk I/O on every request or dependency lookup.
-    """
+    """Retrieve cached application settings instance."""
     return Settings()
-
