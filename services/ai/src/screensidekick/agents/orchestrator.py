@@ -5,6 +5,11 @@ from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from pydantic import BaseModel, Field
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
+
 from screensidekick.agents.schemas import (
     AgentChatRequest,
     AgentChatResponse,
@@ -20,6 +25,15 @@ logger = logging.getLogger(__name__)
 _RECOMMENDATION_KEYWORDS = ("recommend", "similar", "like ", "suggest", "what should i watch", "next")
 
 
+class SupervisorDecision(BaseModel):
+    """Structured routing decision returned by Gemini."""
+
+    intent: Literal["RECOMMENDATION", "RESEARCH"] = Field(
+        description="RECOMMENDATION if the user wants show/movie suggestions; RESEARCH for plot, trivia, or title details."
+    )
+    reason: str = Field(description="Brief explanation for the chosen route.")
+
+
 class AgentState(TypedDict, total=False):
     """Shared state passed across LangGraph nodes."""
 
@@ -33,6 +47,8 @@ class AgentState(TypedDict, total=False):
     final_response: str
     spoiler_filtered: bool
     warnings: list[str]
+    revision_count: int
+    revision_feedback: str
 
 
 class AgentOrchestrator:
@@ -62,7 +78,15 @@ class AgentOrchestrator:
         )
         graph.add_edge("recommendation", "spoiler_guard")
         graph.add_edge("research", "spoiler_guard")
-        graph.add_edge("spoiler_guard", END)
+        graph.add_conditional_edges(
+            "spoiler_guard",
+            self._route_after_guard,
+            {
+                "RETRY_RECOMMENDATION": "recommendation",
+                "RETRY_RESEARCH": "research",
+                "DONE": END,
+            },
+        )
         return graph.compile()
 
     async def run(self, request: AgentChatRequest) -> AgentChatResponse:
@@ -74,6 +98,8 @@ class AgentOrchestrator:
             "spoiler_boundaries": request.spoiler_boundaries,
             "candidate_titles": [],
             "warnings": [],
+            "revision_count": 0,
+            "revision_feedback": "",
         }
         result = await self._graph.ainvoke(initial_state)
 
@@ -98,8 +124,24 @@ class AgentOrchestrator:
         )
 
     async def _supervisor_node(self, state: AgentState) -> dict[str, Any]:
+        if self._settings.gemini_api_key:
+            try:
+                router_llm = ChatGoogleGenerativeAI(
+                    model = self._settings.llm_model,
+                    google_api_key=self._settings.gemini_api_key,
+                    temperature=0.0,
+                ).with_structured_output(SupervisorDecision)
+                
+                decision = await router_llm.ainvoke([
+                    SystemMessage(content="Classify the user's entertainment query into RECOMMENDATION or RESEARCH."),
+                    HumanMessage(content=state["query"])
+                ])
+                return {"intent": decision.intent}
+            except Exception as exc:
+                logger.warning("Supervisor LLM routing failed, falling back to keywords: %s", exc)
+
         query_lower = state["query"].lower()
-        intent: Literal["RECOMMENDATION", "RESEARCH"] = (
+        intent : Literal["RECOMMENDATION", "RESEARCH"] = (
             "RECOMMENDATION"
             if any(kw in query_lower for kw in _RECOMMENDATION_KEYWORDS)
             else "RESEARCH"
@@ -116,6 +158,7 @@ class AgentOrchestrator:
             query=state["query"],
             candidates=candidates,
             boundaries=state.get("spoiler_boundaries", []),
+            revision_feedback=state.get("revision_feedback", ""),
         )
         return {"candidate_titles": candidates, "draft_response": draft}
 
@@ -133,6 +176,7 @@ class AgentOrchestrator:
             query=state["query"],
             candidates=candidates,
             boundaries=state.get("spoiler_boundaries", []),
+            revision_feedback=state.get("revision_feedback", ""),
         )
         return {"candidate_titles": candidates, "draft_response": draft}
 
@@ -141,11 +185,24 @@ class AgentOrchestrator:
             state.get("draft_response", ""),
             state.get("spoiler_boundaries", []),
         )
+        feedback = " ".join(warnings) if filtered else ""
         return {
             "final_response": sanitized,
             "spoiler_filtered": filtered,
             "warnings": warnings,
+            "revision_count": state.get("revision_count", 0) + (1 if filtered else 0),
+            "revision_feedback": feedback,
         }
+
+    def _route_after_guard(self, state: AgentState) -> str:
+        # Only retry via LLM when Gemini is enabled and under the retry cap
+        if (
+            state.get("spoiler_filtered")
+            and self._settings.gemini_api_key
+            and state.get("revision_count", 0) < 2
+        ):
+            return f"RETRY_{state.get('intent', 'RESEARCH')}"
+        return "DONE"
 
     async def _find_relevant_titles(
         self,
@@ -171,9 +228,10 @@ class AgentOrchestrator:
         query: str,
         candidates: list[dict[str, Any]],
         boundaries: list[SpoilerBoundary],
+        revision_feedback: str = "",
     ) -> str:
         if self._settings.gemini_api_key:
-            llm_answer = await self._call_llm(intent, query, candidates, boundaries)
+            llm_answer = await self._call_llm(intent, query, candidates, boundaries, revision_feedback)
             if llm_answer:
                 return llm_answer
 
@@ -185,11 +243,9 @@ class AgentOrchestrator:
         query: str,
         candidates: list[dict[str, Any]],
         boundaries: list[SpoilerBoundary],
+        revision_feedback: str = "",
     ) -> str | None:
         try:
-            from langchain_core.messages import HumanMessage, SystemMessage
-            from langchain_google_genai import ChatGoogleGenerativeAI
-
             boundary_lines = [
                 f"- {b.title} ({b.media_type}): status={b.status}"
                 + (f", watched up to S{b.max_season}E{b.max_episode}" if b.media_type == "TV" and not b.completed else "")
@@ -209,6 +265,11 @@ class AgentOrchestrator:
                 + "\nCatalog Context:\n"
                 + ("\n".join(catalog_lines) if catalog_lines else "- No exact catalog matches")
             )
+            if revision_feedback:
+                system_prompt += (
+                    f"\nIMPORTANT: Your previous draft was rejected for spoilers: {revision_feedback}. "
+                    "Rewrite without those spoilers."
+                )
 
             llm = ChatGoogleGenerativeAI(
                 model=self._settings.llm_model,
@@ -260,3 +321,13 @@ class AgentOrchestrator:
             f"{top.get('title')} ({top.get('mediaType')}): {top.get('overview', '')} "
             f"(Catalogue rating: {top.get('rating')})."
         )
+
+class SupervisorDecision(BaseModel):
+    """Structured routing decision returned by Gemini."""
+
+    intent : Literal["RECOMMENDATION", "RESEARCH"] = Field(
+        description="RECOMMENDATION if the user wants show/movie suggestions; RESEARCH for plot, trivia, or title details."
+    )
+    reason : str = Field(description = "Brief explanation for the chosen route.")
+
+
