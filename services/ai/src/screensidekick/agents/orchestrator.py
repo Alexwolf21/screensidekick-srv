@@ -281,10 +281,23 @@ class AgentOrchestrator:
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=query),
             ])
-            return str(response.content)
+            return self._extract_text(response.content)
         except Exception as exc:
             logger.warning("LLM call failed, falling back to grounded template: %s", exc)
             return None
+
+    @staticmethod
+    def _extract_text(content: Any) -> str:
+        """Extract plain text from string or LangChain multimodal content blocks."""
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = [
+                block.get("text", "") if isinstance(block, dict) else str(block)
+                for block in content
+            ]
+            return "".join(parts).strip()
+        return str(content)
 
     def _build_grounded_fallback(
         self,
