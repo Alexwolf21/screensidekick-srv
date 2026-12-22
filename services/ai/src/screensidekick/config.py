@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     core_service_url: str = "http://localhost:8080"
     redis_url: str = "redis://localhost:6379/0"
     gemini_api_key: str = ""
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.5-flash-lite"
 
 
 @lru_cache
