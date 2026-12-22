@@ -8,9 +8,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
 import java.util.List;
 
 @Component
@@ -22,7 +24,11 @@ public class AiServiceClient {
     private final RestClient restClient;
 
     public AiServiceClient(RestClient.Builder restClientBuilder, AiServiceProperties properties) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .build();
         this.restClient = restClientBuilder
+                .requestFactory(new JdkClientHttpRequestFactory(httpClient))
                 .baseUrl(properties.baseUrl())
                 .build();
     }
