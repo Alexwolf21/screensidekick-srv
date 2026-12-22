@@ -38,16 +38,17 @@ flowchart LR
         direction TB
         Supervisor["Supervisor Agent"]
         Workers["Research & Reco Agents"]
-        Guard["Spoiler Guard"]
-        Supervisor --> Workers --> Guard
+        Teaser["Teaser Resolver (E+1)"]
+        Guard["Spoiler Guard (Strict / Teaser)"]
+        Supervisor --> Workers --> Teaser --> Guard
     end
 
-    ChatBFF -->|Internal HTTP| AI
+    ChatBFF -->|"Internal HTTP + X-Internal-API-Key"| AI
     Core --> Postgres[("PostgreSQL 16")]
-    Core --> Redis[("Redis")]
-    AI --> Redis
+    Core --> Redis[("Redis (Catalogue Cache)")]
+    AI --> RedisAI[("Redis (LangGraph Memory)")]
     Catalog --> Provider(["Metadata Provider"])
-    AI --> LLM(["Cloud LLM"])
+    AI --> LLM(["Google Gemini"])
 ```
 
 ### Database Schema (ERD)
@@ -262,13 +263,21 @@ classDiagram
 #### Agentic AI & Spoiler Guard Subsystem
 ```mermaid
 classDiagram
+    class SpoilerMode {
+        <<enumeration>>
+        STRICT
+        TEASER
+    }
+
     class SpoilerBoundary {
-        +UUID media_id
+        +UUID media_item_id
+        +int external_id
         +str title
         +WatchStatus status
         +int max_season
         +int max_episode
-        +allows_episode(season: int, episode: int) bool
+        +bool completed
+        +allows_episode(season: int, episode: int, mode: SpoilerMode) bool
     }
 
     class AgentState {
@@ -276,60 +285,61 @@ classDiagram
         +UUID conversation_id
         +str query
         +str intent
+        +SpoilerMode spoiler_mode
         +list~SpoilerBoundary~ spoiler_boundaries
-        +list~MediaItem~ candidate_titles
+        +list~dict~ message_history
+        +list~dict~ candidate_titles
+        +dict next_episode_teaser
         +str draft_response
-        +bool spoiler_safe
+        +bool spoiler_filtered
         +int revision_count
+        +str revision_feedback
     }
 
     class AgentOrchestrator {
         -CompiledStateGraph graph
-        -WatchlistService watchlist_service
-        -CacheBackend memory_store
-        +run(user_id: UUID, query: str, conversation_id: UUID) ChatResponse
+        -CoreCatalogClient catalog_client
+        -SpoilerGuard spoiler_guard
+        -RedisMemoryStore memory_store
+        +run(request: AgentChatRequest) AgentChatResponse
     }
 
     class SupervisorAgent {
-        -BaseChatModel llm
+        -ChatGoogleGenerativeAI llm
         +classify_intent(state: AgentState) str
-        +route(state: AgentState) str
     }
 
-    class ResearchAgent {
-        -BaseChatModel llm
-        -CatalogService catalog_service
-        +fetch_context(state: AgentState) AgentState
-    }
-
-    class RecommendationAgent {
-        -BaseChatModel llm
-        -CatalogService catalog_service
-        +generate_recommendations(state: AgentState) AgentState
+    class TeaserResolver {
+        -CoreCatalogClient catalog_client
+        +resolve_next_episode(boundary: SpoilerBoundary) dict
     }
 
     class SpoilerGuard {
-        -BaseChatModel llm
-        +check_deterministic(response: str, boundaries: list~SpoilerBoundary~) bool
-        +check_semantic(response: str, boundaries: list~SpoilerBoundary~) bool
-        +validate_and_sanitize(state: AgentState) AgentState
+        +validate_and_sanitize(draft: str, boundaries: list~SpoilerBoundary~, mode: SpoilerMode) tuple
+    }
+
+    class RedisMemoryStore {
+        -Redis client
+        +load_history(conversation_id: UUID) list~dict~
+        +append_turn(conversation_id: UUID, user_msg: str, ai_msg: str) void
     }
 
     class ChatResponse {
+        +UUID conversation_id
         +str answer
-        +list~MediaItem~ referenced_titles
+        +str intent
+        +list~ReferencedTitle~ referenced_titles
         +bool spoiler_filtered
+        +list~str~ warnings
     }
 
     AgentOrchestrator --> AgentState : manages
     AgentOrchestrator --> SupervisorAgent : routes via
-    AgentOrchestrator --> WatchlistService : loads boundaries
-    SupervisorAgent --> ResearchAgent : delegates research
-    SupervisorAgent --> RecommendationAgent : delegates recs
-    SupervisorAgent --> SpoilerGuard : enforces safety
-    ResearchAgent --> CatalogService : queries
-    RecommendationAgent --> CatalogService : queries
-    SpoilerGuard --> SpoilerBoundary : enforces
+    AgentOrchestrator --> TeaserResolver : fetches E+1 in TEASER mode
+    AgentOrchestrator --> SpoilerGuard : enforces safety & retries
+    AgentOrchestrator --> RedisMemoryStore : persists turns
+    SpoilerGuard --> SpoilerBoundary : checks
+    SpoilerGuard --> SpoilerMode : applies
     AgentOrchestrator ..> ChatResponse : returns
 ```
 

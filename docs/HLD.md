@@ -32,16 +32,17 @@ flowchart LR
         direction TB
         Supervisor["Supervisor Agent"]
         Workers["Research & Reco Agents"]
-        Guard["Spoiler Guard"]
-        Supervisor --> Workers --> Guard
+        Teaser["Teaser Resolver (E+1)"]
+        Guard["Spoiler Guard (Strict / Teaser)"]
+        Supervisor --> Workers --> Teaser --> Guard
     end
 
-    ChatBFF -->|Internal HTTP| AI
+    ChatBFF -->|"Internal HTTP + X-Internal-API-Key"| AI
     Core --> Postgres[("PostgreSQL 16")]
-    Core --> Redis[("Redis")]
-    AI --> Redis
+    Core --> Redis[("Redis (Catalogue Cache)")]
+    AI --> RedisAI[("Redis (LangGraph Memory)")]
     Catalog --> Provider(["Metadata Provider"])
-    AI --> LLM(["Cloud LLM"])
+    AI --> LLM(["Google Gemini"])
 ```
 
 ---
@@ -71,31 +72,36 @@ flowchart LR
 
 ---
 
-## 4. Data Flow: Example Recommendation Request
+## 4. Data Flow: Teaser Mode & Spoiler-Safe Chat
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User
-    participant FE as React Frontend
-    participant API as FastAPI Backend
-    participant LG as LangGraph Supervisor
+    actor User
+    participant Web as React Frontend
+    participant Core as Core Service (Spring Boot)
     participant DB as PostgreSQL
-    participant RA as Research Agent
-    participant SG as Spoiler Guard
+    participant AI as AI Service (FastAPI + LangGraph)
+    participant Redis as Redis Memory
+    participant Gemini as Google Gemini
 
-    User->>FE: "Recommend something like Breaking Bad, no spoilers"
-    FE->>API: POST /api/v1/chat/completions
-    API->>LG: Initialize AgentState(query, user_id)
-    LG->>DB: Query User Watch Progress & Preferences
-    DB-->>LG: Watchlist: Breaking Bad (Completed), Better Call Saul (S2E3)
-    LG->>RA: Research titles similar to Breaking Bad
-    RA-->>LG: Candidate titles (Better Call Saul, Ozark, The Wire)
-    LG->>SG: Validate recommendations against S2E3 progress
-    SG-->>LG: Approved response (Spoiler-safe for S2E3)
-    LG-->>API: Formatted response payload
-    API-->>FE: HTTP 200 JSON Response
-    FE-->>User: Render recommendation cards
+    User->>Web: "Give me a hint for the next Peaky Blinders episode!"
+    Web->>Core: POST /api/v1/chat (JWT, spoilerMode=TEASER)
+    Core->>DB: Load Watchlist Boundaries & User Preferences
+    DB-->>Core: Peaky Blinders (S2E2), default_mode=TEASER
+    Core->>AI: POST /api/v1/agent/chat (X-Internal-API-Key, spoiler_boundaries, spoiler_mode=TEASER)
+    AI->>Redis: Load prior conversation turns (conversation_id)
+    Redis-->>AI: Previous turns
+    AI->>AI: SupervisorAgent classifies intent -> RESEARCH
+    AI->>Core: GET /api/v1/catalog/tv/{id}/seasons/2 (fetch E+1 = S2E3 only)
+    Core-->>AI: S2E3 title & overview (E+2+ never fetched)
+    AI->>Gemini: Generate witty 1-2 sentence teaser for S2E3 (no twists)
+    Gemini-->>AI: Draft teaser
+    AI->>AI: SpoilerGuard validates S2E3 allowed, S2E4+/S3+ blocked (retry up to 2x if needed)
+    AI->>Redis: Save conversation turn
+    AI-->>Core: Verified ChatResponse
+    Core-->>Web: HTTP 200 JSON Response
+    Web-->>User: Render playful next-episode teaser
 ```
 
 ---
